@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -87,10 +88,21 @@ def total_memory_bytes() -> int:
     return int(out)
 
 
+def parse_vm_stat_page_size(vm_out: str) -> int:
+    """Use the reported page size; retain the legacy fallback for headerless fixtures."""
+    match = re.search(r"page size of\s+(\d+)\s+bytes", vm_out, flags=re.IGNORECASE)
+    if match is None:
+        return PAGE_SIZE
+    size = int(match.group(1))
+    if size <= 0 or size & (size - 1):
+        raise ValueError("Invalid vm_stat page size")
+    return size
+
+
 def free_inactive_bytes() -> int:
     vm = run_cmd(["vm_stat"])  # may raise
     free_pages, inactive_pages = parse_vm_stat(vm)
-    return (free_pages + inactive_pages) * PAGE_SIZE
+    return (free_pages + inactive_pages) * parse_vm_stat_page_size(vm)
 
 
 def available_fraction() -> float:
